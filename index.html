@@ -1,0 +1,2884 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controle de Estoque de Placas Eletrônicas</title>
+    
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    
+    <!-- Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <!-- SheetJS para exportação Excel -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    
+    <!-- 🔐 CONFIGURAÇÃO SEGURA - Arquivo gerado automaticamente -->
+    <script src="config.js"></script>
+    
+    <style>
+        :root {
+            --primary-color: #00ff88;
+            --primary-dark: #00cc6a;
+            --bg-dark: #121212;
+            --bg-card: #1e1e1e;
+            --text-light: #f8f9fa;
+            --text-muted: #adb5bd;
+            --laranja-laboratorio: #ffa500;
+            --estoque-disponivel: #00ff88;
+            --estoque-triagem: #ffa500;
+        }
+        
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            padding-top: 20px;
+        }
+        
+        .navbar {
+            background-color: #000 !important;
+            border-bottom: 2px solid var(--primary-color);
+        }
+        
+        .navbar-brand, .nav-link {
+            color: var(--text-light) !important;
+            transition: all 0.3s ease;
+        }
+        
+        .navbar-brand {
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+        
+        .nav-link {
+            position: relative;
+            padding: 0.5rem 1rem;
+            margin: 0 0.2rem;
+            border-radius: 5px;
+            transition: all 0.3s ease;
+        }
+        
+        .nav-link:hover {
+            color: var(--primary-color) !important;
+            background-color: rgba(0, 255, 136, 0.1);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 255, 136, 0.2);
+        }
+        
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            width: 0;
+            height: 2px;
+            background-color: var(--primary-color);
+            transition: all 0.3s ease;
+            transform: translateX(-50%);
+        }
+        
+        .nav-link:hover::after {
+            width: 80%;
+        }
+        
+        .nav-link.active {
+            font-weight: bold;
+            color: var(--primary-color) !important;
+            background-color: rgba(0, 255, 136, 0.1);
+            border-radius: 5px;
+            transform: translateY(-1px);
+        }
+        
+        .nav-link.active::after {
+            width: 80%;
+            background-color: var(--primary-color);
+        }
+        
+        .status-online {
+            color: var(--primary-color);
+        }
+        
+        .status-offline {
+            color: #ff6b6b;
+        }
+        
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid #333;
+            color: var(--text-light);
+        }
+        
+        .card-header {
+            background-color: #000;
+            border-bottom: 1px solid #333;
+            color: var(--primary-color);
+        }
+        
+        .table {
+            color: var(--text-light);
+        }
+        
+        .table th {
+            background-color: #000;
+            color: var(--primary-color);
+            border-color: #333;
+            cursor: pointer;
+            user-select: none;
+            transition: background-color 0.3s ease;
+        }
+        
+        .table th:hover {
+            background-color: rgba(0, 255, 136, 0.1);
+        }
+        
+        .table th.sortable::after {
+            content: '↕';
+            margin-left: 5px;
+            opacity: 0.5;
+        }
+        
+        .table th.sort-asc::after {
+            content: '↑';
+            opacity: 1;
+        }
+        
+        .table th.sort-desc::after {
+            content: '↓';
+            opacity: 1;
+        }
+        
+        .table td {
+            border-color: #333;
+        }
+        
+        .table-hover tbody tr:hover {
+            background-color: rgba(0, 255, 136, 0.1);
+            color: var(--text-light);
+        }
+        
+        .form-control, .form-select {
+            background-color: #2d2d2d;
+            border: 1px solid #444;
+            color: var(--text-light);
+        }
+        
+        .form-control:focus, .form-select:focus {
+            background-color: #2d2d2d;
+            border-color: var(--primary-color);
+            color: var(--text-light);
+            box-shadow: 0 0 0 0.25rem rgba(0, 255, 136, 0.25);
+        }
+        
+        .btn-primary {
+            background-color: var(--primary-color);
+            border-color: var(--primary-color);
+            color: #000;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary:hover {
+            background-color: var(--primary-dark);
+            border-color: var(--primary-dark);
+            color: #000;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 255, 136, 0.3);
+        }
+        
+        .dashboard-card {
+            transition: transform 0.3s ease;
+            border: 1px solid #333;
+            cursor: pointer;
+        }
+        
+        .dashboard-card:hover {
+            transform: translateY(-5px);
+            border-color: var(--primary-color);
+        }
+        
+        .low-stock {
+            background-color: rgba(255, 193, 7, 0.2) !important;
+        }
+        
+        .out-of-stock {
+            background-color: rgba(220, 53, 69, 0.2) !important;
+        }
+        
+        .page-section {
+            display: none;
+        }
+        
+        .active-section {
+            display: block;
+        }
+        
+        .entrada-badge {
+            background-color: var(--primary-color) !important;
+            color: #000;
+        }
+        
+        .saida-badge {
+            background-color: #ff6b6b !important;
+            color: #000;
+        }
+        
+        .action-buttons {
+            white-space: nowrap;
+        }
+        
+        .user-badge {
+            background-color: var(--primary-color);
+            color: #000;
+            font-size: 0.8em;
+            margin-left: 10px;
+        }
+        
+        .modal-content {
+            background-color: var(--bg-card);
+            color: var(--text-light);
+        }
+        
+        .modal-header {
+            border-bottom: 1px solid #333;
+        }
+        
+        .modal-footer {
+            border-top: 1px solid #333;
+        }
+        
+        .loading-spinner {
+            display: inline-block;
+            width: 1rem;
+            height: 1rem;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid var(--primary-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .header-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        
+        .page-title {
+            margin: 0;
+            color: var(--laranja-laboratorio);
+        }
+        
+        .lab-subtitle {
+            color: var(--laranja-laboratorio);
+            font-size: 1.2rem;
+            font-weight: normal;
+            margin: 0;
+        }
+        
+        #login-modal .modal-content {
+            background-color: var(--bg-card);
+            color: var(--text-light);
+        }
+        
+        #login-modal .modal-header {
+            border-bottom: 1px solid #333;
+        }
+        
+        #login-modal .modal-footer {
+            border-top: 1px solid #333;
+        }
+        
+        .btn-export {
+            background-color: #28a745;
+            border-color: #28a745;
+            color: white;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-export:hover {
+            background-color: #218838;
+            border-color: #1e7e34;
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(40, 167, 69, 0.3);
+        }
+        
+        .modal-backdrop.show {
+            opacity: 0.8 !important;
+        }
+        
+        .btn-outline-warning {
+            transition: all 0.3s ease;
+        }
+        
+        .btn-outline-warning:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(255, 193, 7, 0.3);
+        }
+        
+        .nav-link:hover {
+            filter: brightness(1.2);
+        }
+        
+        .password-container {
+            position: relative;
+        }
+        
+        .password-toggle {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+        
+        .password-toggle:hover {
+            color: var(--text-light);
+        }
+        
+        .capslock-warning {
+            color: #ffc107;
+            font-size: 0.8rem;
+            margin-top: 5px;
+            display: none;
+        }
+        
+        .sort-indicator {
+            margin-left: 5px;
+            font-size: 0.8em;
+        }
+        
+        .sort-options {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        .badge-estoque-disponivel {
+            background-color: var(--estoque-disponivel) !important;
+            color: #000;
+        }
+        
+        .badge-estoque-triagem {
+            background-color: var(--estoque-triagem) !important;
+            color: #000;
+        }
+        
+        .estoque-disponivel-row {
+            border-left: 3px solid var(--estoque-disponivel);
+        }
+        
+        .estoque-triagem-row {
+            border-left: 3px solid var(--estoque-triagem);
+        }
+        
+        .estoque-disponivel-card {
+            border-left: 5px solid var(--estoque-disponivel);
+        }
+        
+        .estoque-triagem-card {
+            border-left: 5px solid var(--estoque-triagem);
+        }
+        
+        .option-estoque-disponivel {
+            color: var(--estoque-disponivel);
+        }
+        
+        .option-estoque-triagem {
+            color: var(--estoque-triagem);
+        }
+        
+        .finalidade-outros-container {
+            display: none;
+            margin-top: 10px;
+        }
+        
+        .motivo-sucata-container {
+            display: none;
+            margin-top: 10px;
+        }
+        
+        .check-verificado {
+            transform: scale(1.2);
+        }
+        
+        .verificado-row {
+            font-weight: bold;
+            border-left: 3px solid var(--primary-color);
+        }
+        
+        .verificado-row td {
+            font-weight: bold;
+        }
+        
+        .verificado-row.entrada-verificada {
+            background-color: rgba(0, 255, 136, 0.45) !important;
+            border-left: 4px solid var(--primary-color);
+            box-shadow: 0 2px 4px rgba(0, 255, 136, 0.3);
+        }
+        
+        .verificado-row.saida-verificada {
+            background-color: rgba(147, 112, 219, 0.45) !important;
+            border-left: 4px solid #9370db;
+            box-shadow: 0 2px 4px rgba(147, 112, 219, 0.3);
+        }
+        
+        .verificado-row.sucata-verificada {
+            background-color: rgba(220, 53, 69, 0.45) !important;
+            border-left: 4px solid #dc3545;
+            box-shadow: 0 2px 4px rgba(220, 53, 69, 0.3);
+        }
+        
+        .sucata-row {
+            background-color: rgba(220, 53, 69, 0.15) !important;
+            border-left: 3px solid #dc3545;
+            color: #ff6b6b !important;
+        }
+        
+        .sucata-row td {
+            color: #ff6b6b !important;
+        }
+        
+        .sucata-row .badge {
+            background-color: #dc3545 !important;
+            color: white !important;
+        }
+        
+        .finalidade-sucata {
+            color: #ff6b6b !important;
+            font-weight: bold;
+            text-transform: uppercase;
+            background-color: rgba(220, 53, 69, 0.2);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        
+        .sucata-row.verificado-row {
+            background-color: rgba(220, 53, 69, 0.35) !important;
+            border-left: 3px solid #dc3545;
+        }
+        
+        .filtro-estoque {
+            margin-bottom: 15px;
+        }
+        
+        .filtro-badge {
+            font-size: 0.9rem;
+            margin-left: 10px;
+        }
+        
+        .realtime-indicator {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            background-color: var(--primary-color);
+            color: #000;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 0.8rem;
+            z-index: 1000;
+            display: none;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.7; }
+            100% { opacity: 1; }
+        }
+
+        .user-count {
+            background-color: #6f42c1;
+            color: white;
+            font-size: 0.7em;
+            margin-left: 5px;
+        }
+        
+        /* Novos estilos para estoque mínimo */
+        .estoque-minimo-info {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+        
+        .estoque-minimo-input {
+            width: 70px;
+            display: inline-block;
+            margin-right: 5px;
+        }
+        
+        .estoque-minimo-badge {
+            background-color: #6c757d;
+            color: white;
+            font-size: 0.7rem;
+            margin-left: 5px;
+        }
+        
+        .estoque-minimo-alerta {
+            background-color: rgba(255, 193, 7, 0.2);
+        }
+        
+        /* Estilos para indicador de usuários online */
+        .online-users-indicator {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+            background-color: var(--primary-color);
+            color: #000;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 0.8rem;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="realtime-indicator" id="realtime-indicator">
+        <i class="bi bi-broadcast"></i> Atualizando...
+    </div>
+
+    <div class="online-users-indicator" id="online-users-indicator" style="display: none;">
+        <i class="bi bi-people-fill"></i> <span id="online-users-count">1</span> usuários online
+    </div>
+
+    <!-- Modal de Login -->
+    <div class="modal fade" id="login-modal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Acesso ao Sistema</h5>
+                </div>
+                <div class="modal-body">
+                    <form id="login-form">
+                        <div class="mb-3">
+                            <label for="login-senha" class="form-label">Senha de Acesso</label>
+                            <div class="password-container">
+                                <input type="password" class="form-control" id="login-senha" required autocomplete="off">
+                                <button type="button" class="password-toggle" id="toggle-password">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
+                            <div class="capslock-warning" id="capslock-warning">
+                                <i class="bi bi-exclamation-triangle"></i> Caps Lock está ativado
+                            </div>
+                        </div>
+                        <div class="mb-3 form-check">
+                            <input type="checkbox" class="form-check-input" id="lembrar-senha">
+                            <label class="form-check-label" for="lembrar-senha">Lembrar senha</label>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" onclick="verificarSenha()">
+                        <span id="btn-login-text">Acessar</span>
+                        <span id="btn-login-loading" class="loading-spinner" style="display: none;"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <nav class="navbar navbar-expand-lg navbar-dark" id="main-navbar" style="display: none;">
+        <div class="container">
+            <a class="navbar-brand" href="#">
+                <i class="bi bi-motherboard"></i> Controle de Estoque de Placas
+                <small class="status-online" id="status-conexao">
+                    <i class="bi bi-check-circle"></i> Conectado
+                </small>
+                <span class="user-badge badge" id="modo-conexao">Supabase</span>
+                <span class="user-count badge" id="contador-usuarios">1 usuário</span>
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="#" data-section="dashboard">Dashboard</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" data-section="estoque-disponivel">Estoque Disponível</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" data-section="estoque-triagem">Estoque de Triagem</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" data-section="cadastro-placa">Cadastrar Placa</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" data-section="movimentar-estoque">Movimentar Estoque</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" data-section="historico-lancamentos">Histórico de Lançamentos</a>
+                    </li>
+                    <li class="nav-item">
+                        <button class="btn btn-sm btn-outline-warning ms-2" onclick="logout()">
+                            <i class="bi bi-box-arrow-right"></i> Sair
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div id="alert-atualizacao" class="alert alert-info alert-dismissible fade show" style="display: none; margin: 0; border-radius: 0;">
+        <div class="container">
+            <span id="mensagem-atualizacao"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    </div>
+
+    <!-- Modal para editar lançamento -->
+    <div class="modal fade" id="modalEditarLancamento" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Editar Lançamento</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="form-editar-lancamento">
+                        <input type="hidden" id="editar-lancamento-id">
+                        <div class="mb-3">
+                            <label for="editar-quantidade" class="form-label">Quantidade</label>
+                            <input type="number" class="form-control" id="editar-quantidade" min="1" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editar-responsavel" class="form-label">Responsável</label>
+                            <input type="text" class="form-control" id="editar-responsavel" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editar-finalidade" class="form-label">Finalidade</label>
+                            <select class="form-select" id="editar-finalidade" required>
+                                <option value="">Selecione a finalidade</option>
+                                <option value="rancho_producao">Rancho de Produção</option>
+                                <option value="master">Master</option>
+                                <option value="retrabalho_adequacao">Retrabalho de adequação</option>
+                                <option value="adequacao">Adequação</option>
+                                <option value="devolucao_estoque">Devolução ao Estoque</option>
+                                <option value="sucata">Sucata</option>
+                                <option value="outros">Outros</option>
+                            </select>
+                        </div>
+                        <div class="mb-3 finalidade-outros-container" id="editar-finalidade-outros-container">
+                            <label for="editar-finalidade-outros" class="form-label">Especificar Finalidade</label>
+                            <input type="text" class="form-control" id="editar-finalidade-outros" placeholder="Digite a finalidade">
+                        </div>
+                        <div class="mb-3 motivo-sucata-container" id="editar-motivo-sucata-container">
+                            <label for="editar-motivo-sucata" class="form-label">Motivo da Sucata</label>
+                            <input type="text" class="form-control" id="editar-motivo-sucata" placeholder="Digite o motivo da sucata">
+                        </div>
+                        <div class="mb-3">
+                            <label for="editar-data" class="form-label">Data</label>
+                            <input type="date" class="form-control" id="editar-data" required>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-primary" onclick="salvarEdicaoLancamento()">
+                        <span id="btn-salvar-text">Salvar Alterações</span>
+                        <span id="btn-salvar-loading" class="loading-spinner" style="display: none;"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <section id="dashboard" class="page-section active-section">
+        <div class="container my-5">
+            <div class="header-container">
+                <h2 class="page-title">Dashboard de Placas Eletrônicas</h2>
+                <h3 class="lab-subtitle">Laboratório de Eletrônica</h3>
+            </div>
+            
+            <div class="row mb-5">
+                <div class="col-md-3 mb-3">
+                    <div class="card dashboard-card estoque-disponivel-card" onclick="irParaEstoque('disponivel')">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h5 class="card-title">Estoque Disponível</h5>
+                                    <h2 id="total-placas-disponivel" class="card-text">0</h2>
+                                    <small class="text-muted">Tipos: <span id="tipos-placas-disponivel">0</span></small>
+                                </div>
+                                <div class="align-self-center">
+                                    <i class="bi bi-check-circle" style="font-size: 2rem; color: var(--estoque-disponivel);"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <div class="card dashboard-card estoque-triagem-card" onclick="irParaEstoque('triagem')">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h5 class="card-title">Estoque de Triagem</h5>
+                                    <h2 id="total-placas-triagem" class="card-text">0</h2>
+                                    <small class="text-muted">Tipos: <span id="tipos-placas-triagem">0</span></small>
+                                </div>
+                                <div class="align-self-center">
+                                    <i class="bi bi-clipboard-check" style="font-size: 2rem; color: var(--estoque-triagem);"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <div class="card dashboard-card text-white bg-dark" onclick="irParaEstoque('disponivel')">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h5 class="card-title">Baixo Estoque</h5>
+                                    <h2 id="baixo-estoque" class="card-text">0</h2>
+                                </div>
+                                <div class="align-self-center">
+                                    <i class="bi bi-exclamation-triangle" style="font-size: 2rem; color: #ffc107;"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <div class="card dashboard-card text-white bg-dark" onclick="irParaEstoque('disponivel')">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h5 class="card-title">Sem Estoque</h5>
+                                    <h2 id="sem-estoque" class="card-text">0</h2>
+                                </div>
+                                <div class="align-self-center">
+                                    <i class="bi bi-x-circle" style="font-size: 2rem; color: #dc3545;"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="row">
+                <div class="col-md-8">
+                    <div class="card">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5 class="card-title mb-0">Visualização de Estoque</h5>
+                            <div>
+                                <select id="tipo-grafico" class="form-select form-select-sm" style="width: auto;">
+                                    <option value="bar">Gráfico de Barras</option>
+                                    <option value="line">Gráfico de Linhas</option>
+                                    <option value="pie">Gráfico de Pizza</option>
+                                    <option value="doughnut">Gráfico de Rosca</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="estoqueChart" height="250"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title mb-0">Alertas de Estoque</h5>
+                        </div>
+                        <div class="card-body">
+                            <div id="alertas-estoque">
+                                <div class="alert alert-info">Carregando dados...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="estoque-disponivel" class="page-section">
+        <div class="container my-5">
+            <div class="header-container">
+                <h2 class="page-title">Estoque Disponível</h2>
+                <h3 class="lab-subtitle">Laboratório de Eletrônica</h3>
+            </div>
+            
+            <!-- Opções de ordenação -->
+            <div class="sort-options">
+                <span>Ordenar por:</span>
+                <select id="ordenar-estoque-disponivel" class="form-select form-select-sm" style="width: auto;">
+                    <option value="codigo-asc">Código (A-Z)</option>
+                    <option value="codigo-desc">Código (Z-A)</option>
+                    <option value="quantidade-asc">Quantidade (Menor-Maior)</option>
+                    <option value="quantidade-desc">Quantidade (Maior-Menor)</option>
+                    <option value="descricao-asc">Descrição (A-Z)</option>
+                    <option value="descricao-desc">Descrição (Z-A)</option>
+                </select>
+                <span class="badge bg-success filtro-badge">Estoque Disponível</span>
+            </div>
+            
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0">Lista de Placas em Estoque Disponível</h5>
+                    <div>
+                        <button class="btn btn-export me-2" onclick="exportarParaExcel('disponivel')">
+                            <i class="bi bi-file-earmark-excel"></i> Exportar Excel
+                        </button>
+                        <button class="btn btn-primary" onclick="abrirCadastroPlaca('disponivel')">
+                            <i class="bi bi-plus-circle"></i> Nova Placa
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th data-sort="codigo" class="sortable sort-asc">Código</th>
+                                    <th data-sort="descricao" class="sortable">Descrição</th>
+                                    <th data-sort="quantidade" class="sortable">Quantidade</th>
+                                    <th>Localização</th>
+                                    <th>Status</th>
+                                    <th>Estoque Mínimo</th>
+                                    <th>Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabela-estoque-disponivel">
+                                <tr>
+                                    <td colspan="7" class="text-center">Nenhuma placa cadastrada</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="estoque-triagem" class="page-section">
+        <div class="container my-5">
+            <div class="header-container">
+                <h2 class="page-title">Estoque de Triagem</h2>
+                <h3 class="lab-subtitle">Laboratório de Eletrônica</h3>
+            </div>
+            
+            <!-- Opções de ordenação -->
+            <div class="sort-options">
+                <span>Ordenar por:</span>
+                <select id="ordenar-estoque-triagem" class="form-select form-select-sm" style="width: auto;">
+                    <option value="codigo-asc">Código (A-Z)</option>
+                    <option value="codigo-desc">Código (Z-A)</option>
+                    <option value="quantidade-asc">Quantidade (Menor-Maior)</option>
+                    <option value="quantidade-desc">Quantidade (Maior-Menor)</option>
+                    <option value="descricao-asc">Descrição (A-Z)</option>
+                    <option value="descricao-desc">Descrição (Z-A)</option>
+                </select>
+                <span class="badge bg-warning text-dark filtro-badge">Estoque de Triagem</span>
+            </div>
+            
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0">Lista de Placas em Estoque de Triagem</h5>
+                    <div>
+                        <button class="btn btn-export me-2" onclick="exportarParaExcel('triagem')">
+                            <i class="bi bi-file-earmark-excel"></i> Exportar Excel
+                        </button>
+                        <button class="btn btn-primary" onclick="abrirCadastroPlaca('triagem')">
+                            <i class="bi bi-plus-circle"></i> Nova Placa
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th data-sort="codigo" class="sortable sort-asc">Código</th>
+                                    <th data-sort="descricao" class="sortable">Descrição</th>
+                                    <th data-sort="quantidade" class="sortable">Quantidade</th>
+                                    <th>Localização</th>
+                                    <th>Status</th>
+                                    <th>Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabela-estoque-triagem">
+                                <tr>
+                                    <td colspan="6" class="text-center">Nenhuma placa cadastrada</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="cadastro-placa" class="page-section">
+        <div class="container my-5">
+            <div class="header-container">
+                <h2 class="page-title" id="titulo-cadastro-placa">Cadastrar Nova Placa</h2>
+                <h3 class="lab-subtitle">Laboratório de Eletrônica</h3>
+            </div>
+            <div class="card">
+                <div class="card-body">
+                    <form id="form-placa">
+                        <input type="hidden" id="placa-id">
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label for="codigo" class="form-label">Código da Placa *</label>
+                                <input type="text" class="form-control" id="codigo" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="descricao" class="form-label">Descrição *</label>
+                                <input type="text" class="form-control" id="descricao" required>
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label for="quantidade" class="form-label">Quantidade Inicial *</label>
+                                <input type="number" class="form-control" id="quantidade" min="0" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="localizacao" class="form-label">Localização</label>
+                                <input type="text" class="form-control" id="localizacao">
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label for="tipo-estoque" class="form-label">Tipo de Estoque *</label>
+                                <select class="form-select" id="tipo-estoque" required>
+                                    <option value="disponivel">Estoque Disponível</option>
+                                    <option value="triagem">Estoque de Triagem</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="observacoes" class="form-label">Observações</label>
+                                <textarea class="form-control" id="observacoes" rows="3"></textarea>
+                            </div>
+                        </div>
+                        <!-- Campo para estoque mínimo (apenas para estoque disponível) -->
+                        <div class="row mb-3" id="estoque-minimo-container">
+                            <div class="col-md-6">
+                                <label for="estoque-minimo" class="form-label">Estoque Mínimo</label>
+                                <input type="number" class="form-control" id="estoque-minimo" min="0" value="0">
+                                <div class="form-text">Apenas para estoque disponível. Deixe 0 para não usar controle.</div>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-end">
+                            <button type="button" class="btn btn-secondary me-2" onclick="cancelarCadastroPlaca()">Cancelar</button>
+                            <button type="submit" class="btn btn-primary" id="btn-salvar-placa">
+                                <span id="btn-placa-text">Salvar Placa</span>
+                                <span id="btn-placa-loading" class="loading-spinner" style="display: none;"></span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="movimentar-estoque" class="page-section">
+        <div class="container my-5">
+            <div class="header-container">
+                <h2 class="page-title">Movimentar Estoque</h2>
+                <h3 class="lab-subtitle">Laboratório de Eletrônica</h3>
+            </div>
+            
+            <!-- Formulário de Movimentação -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">Registrar Nova Movimentação</h5>
+                </div>
+                <div class="card-body">
+                    <form id="form-movimentacao">
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <label for="placa-select" class="form-label">Placa *</label>
+                                <select class="form-select" id="placa-select" required>
+                                    <option value="">Selecione uma placa</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="tipo-movimentacao" class="form-label">Tipo de Movimentação *</label>
+                                <select class="form-select" id="tipo-movimentacao" required>
+                                    <option value="entrada">Entrada</option>
+                                    <option value="saida">Saída</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="quantidade-mov" class="form-label">Quantidade *</label>
+                                <input type="number" class="form-control" id="quantidade-mov" min="1" required>
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label for="responsavel" class="form-label">Responsável *</label>
+                                <input type="text" class="form-control" id="responsavel" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="data-movimentacao" class="form-label">Data</label>
+                                <input type="date" class="form-control" id="data-movimentacao">
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-md-12">
+                                <label for="finalidade" class="form-label">Finalidade *</label>
+                                <select class="form-select" id="finalidade" required>
+                                    <option value="">Selecione a finalidade</option>
+                                    <option value="rancho_producao">Rancho de Produção</option>
+                                    <option value="master">Master</option>
+                                    <option value="retrabalho_adequacao">Retrabalho de adequação</option>
+                                    <option value="adequacao">Adequação</option>
+                                    <option value="devolucao_estoque">Devolução ao Estoque</option>
+                                    <option value="sucata">Sucata</option>
+                                    <option value="outros">Outros</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row mb-3 finalidade-outros-container" id="finalidade-outros-container">
+                            <div class="col-md-12">
+                                <label for="finalidade-outros" class="form-label">Especificar Finalidade</label>
+                                <input type="text" class="form-control" id="finalidade-outros" placeholder="Digite a finalidade">
+                            </div>
+                        </div>
+                        <div class="row mb-3 motivo-sucata-container" id="motivo-sucata-container">
+                            <div class="col-md-12">
+                                <label for="motivo-sucata" class="form-label">Motivo da Sucata</label>
+                                <input type="text" class="form-control" id="motivo-sucata" placeholder="Digite o motivo da sucata">
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-end">
+                            <button type="button" class="btn btn-secondary me-2" onclick="cancelarMovimentacao()">Cancelar</button>
+                            <button type="submit" class="btn btn-primary" id="btn-registrar-movimentacao">
+                                <span id="btn-movimentacao-text">Registrar Movimentação</span>
+                                <span id="btn-movimentacao-loading" class="loading-spinner" style="display: none;"></span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="historico-lancamentos" class="page-section">
+        <div class="container my-5">
+            <div class="header-container">
+                <h2 class="page-title">Histórico de Lançamentos</h2>
+                <h3 class="lab-subtitle">Laboratório de Eletrônica</h3>
+            </div>
+            
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0">Registros de Entradas e Saídas</h5>
+                    <div>
+                        <button class="btn btn-export me-2" onclick="exportarHistoricoParaExcel()">
+                            <i class="bi bi-file-earmark-excel"></i> Exportar Excel
+                        </button>
+                        <span class="badge bg-primary" id="total-registros-historico">0 registros</span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Verificado</th>
+                                    <th>Data</th>
+                                    <th>Tipo</th>
+                                    <th>Placa</th>
+                                    <th>Quantidade</th>
+                                    <th>Localização</th>
+                                    <th>Estoque</th>
+                                    <th>Responsável</th>
+                                    <th>Finalidade</th>
+                                    <th>Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabela-historico-completo">
+                                <tr>
+                                    <td colspan="10" class="text-center">Nenhum lançamento registrado</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <script>
+        // 🔐 CONFIGURAÇÃO SEGURA - Usando arquivo externo config.js
+        // A API Key é injetada automaticamente via GitHub Actions
+        const SUPABASE_URL = window.SUPABASE_CONFIG?.url || 'https://typfwlngaoacjdqreuhx.supabase.co';
+        const SUPABASE_ANON_KEY = window.SUPABASE_CONFIG?.key || '';
+        
+        // Verifica se a API Key está disponível
+        if (!SUPABASE_ANON_KEY) {
+            console.error('❌ API Key do Supabase não configurada!');
+            console.log('ℹ️  Configure o GitHub Secret SUPABASE_ANON_KEY para produção');
+        }
+
+        // Variáveis globais
+        let supabase = null;
+        let usuarioLogado = null;
+        let modoOffline = false;
+        let estoqueChart = null;
+        let placas = [];
+        let lancamentos = [];
+        let ordenacaoAtualDisponivel = 'codigo-asc';
+        let ordenacaoAtualTriagem = 'codigo-asc';
+        let placaEditando = null;
+        let subscriptions = [];
+        let userId = gerarUserId();
+        let usuariosOnline = 0;
+        let heartbeatInterval = null;
+
+        // Inicialização
+        document.addEventListener('DOMContentLoaded', function() {
+            inicializarAplicacao();
+        });
+
+        async function inicializarAplicacao() {
+            // Verificar se temos credenciais válidas
+            if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+                console.warn('⚠️ Credenciais do Supabase não encontradas. Usando modo offline.');
+                modoOffline = true;
+                document.getElementById('status-conexao').innerHTML = '<i class="bi bi-x-circle"></i> Modo Local';
+                document.getElementById('modo-conexao').textContent = 'LocalStorage';
+                
+                // Mostrar modal de login mesmo no modo offline
+                const loginModal = new bootstrap.Modal(document.getElementById('login-modal'));
+                loginModal.show();
+                
+                configurarEventos();
+                return;
+            }
+            
+            // Inicializar Supabase
+            supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+            
+            // Testar conexão
+            await testarConexaoSupabase();
+            
+            // Mostrar modal de login
+            const loginModal = new bootstrap.Modal(document.getElementById('login-modal'));
+            loginModal.show();
+            
+            // Configurar eventos
+            configurarEventos();
+            
+            // Verificar se há senha salva
+            verificarSenhaSalva();
+        }
+
+        async function testarConexaoSupabase() {
+            try {
+                const { data, error } = await supabase.from('placas').select('count').limit(1);
+                if (error) throw error;
+                
+                document.getElementById('status-conexao').innerHTML = '<i class="bi bi-check-circle"></i> Conectado';
+                document.getElementById('modo-conexao').textContent = 'Supabase';
+                modoOffline = false;
+                return true;
+            } catch (error) {
+                console.error('Erro ao conectar com Supabase:', error);
+                document.getElementById('status-conexao').innerHTML = '<i class="bi bi-x-circle"></i> Modo Local';
+                document.getElementById('modo-conexao').textContent = 'LocalStorage';
+                modoOffline = true;
+                
+                carregarDadosLocalStorage();
+                return false;
+            }
+        }
+
+        // FUNÇÃO PARA CONTROLE DE USUÁRIOS ONLINE
+        async function configurarControleUsuariosOnline() {
+            if (modoOffline) return;
+            
+            try {
+                // Registrar usuário online
+                const { error } = await supabase
+                    .from('usuarios_online')
+                    .upsert({
+                        user_id: userId,
+                        user_agent: navigator.userAgent,
+                        ultima_atividade: new Date().toISOString()
+                    }, {
+                        onConflict: 'user_id'
+                    });
+                
+                if (error) throw error;
+                
+                // Configurar heartbeat para manter usuário online
+                heartbeatInterval = setInterval(async () => {
+                    try {
+                        await supabase
+                            .from('usuarios_online')
+                            .update({ 
+                                ultima_atividade: new Date().toISOString() 
+                            })
+                            .eq('user_id', userId);
+                    } catch (error) {
+                        console.error('Erro no heartbeat:', error);
+                    }
+                }, 30000); // Atualizar a cada 30 segundos
+                
+                // Configurar atualização em tempo real dos usuários online
+                const usuariosSubscription = supabase
+                    .channel('usuarios-online-changes')
+                    .on('postgres_changes', 
+                        { 
+                            event: '*', 
+                            schema: 'public', 
+                            table: 'usuarios_online' 
+                        }, 
+                        async (payload) => {
+                            await atualizarContadorUsuariosOnline();
+                        }
+                    )
+                    .subscribe();
+                
+                subscriptions.push(usuariosSubscription);
+                
+                // Atualizar contador inicial
+                await atualizarContadorUsuariosOnline();
+                
+            } catch (error) {
+                console.error('Erro ao configurar controle de usuários online:', error);
+            }
+        }
+
+        async function atualizarContadorUsuariosOnline() {
+            if (modoOffline) return;
+            
+            try {
+                // Buscar usuários ativos (últimos 2 minutos)
+                const doisMinutosAtras = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+                
+                const { data, error } = await supabase
+                    .from('usuarios_online')
+                    .select('user_id')
+                    .gte('ultima_atividade', doisMinutosAtras);
+                
+                if (error) throw error;
+                
+                usuariosOnline = data ? data.length : 0;
+                
+                // Atualizar interface
+                document.getElementById('contador-usuarios').textContent = `${usuariosOnline} usuário${usuariosOnline !== 1 ? 's' : ''}`;
+                document.getElementById('online-users-count').textContent = usuariosOnline;
+                document.getElementById('online-users-indicator').style.display = 'block';
+                
+            } catch (error) {
+                console.error('Erro ao atualizar contador de usuários online:', error);
+            }
+        }
+
+        async function removerUsuarioOnline() {
+            if (modoOffline || !userId) return;
+            
+            try {
+                clearInterval(heartbeatInterval);
+                
+                const { error } = await supabase
+                    .from('usuarios_online')
+                    .delete()
+                    .eq('user_id', userId);
+                
+                if (error) throw error;
+                
+            } catch (error) {
+                console.error('Erro ao remover usuário online:', error);
+            }
+        }
+
+        // FUNÇÃO SIMPLIFICADA: Configurar atualizações em tempo real
+        async function configurarAtualizacaoTempoReal() {
+            if (modoOffline) return;
+            
+            try {
+                // Cancelar assinaturas anteriores
+                subscriptions.forEach(sub => sub.unsubscribe());
+                subscriptions = [];
+                
+                // Assinar para atualizações na tabela de placas
+                const placasSubscription = supabase
+                    .channel('placas-changes')
+                    .on('postgres_changes', 
+                        { 
+                            event: '*', 
+                            schema: 'public', 
+                            table: 'placas' 
+                        }, 
+                        async (payload) => {
+                            console.log('Mudança em placas:', payload);
+                            await mostrarIndicadorAtualizacao();
+                            await carregarDadosSupabase();
+                            atualizarInterfaceCompleta();
+                        }
+                    )
+                    .subscribe();
+                
+                // Assinar para atualizações na tabela de lançamentos
+                const lancamentosSubscription = supabase
+                    .channel('lancamentos-changes')
+                    .on('postgres_changes', 
+                        { 
+                            event: '*', 
+                            schema: 'public', 
+                            table: 'lancamentos' 
+                        }, 
+                        async (payload) => {
+                            console.log('Mudança em lançamentos:', payload);
+                            await mostrarIndicadorAtualizacao();
+                            await carregarDadosSupabase();
+                            atualizarInterfaceCompleta();
+                        }
+                    )
+                    .subscribe();
+
+                subscriptions.push(placasSubscription, lancamentosSubscription);
+                
+                console.log('Sistema de tempo real configurado!');
+                
+            } catch (error) {
+                console.error('Erro ao configurar tempo real:', error);
+            }
+        }
+
+        // FUNÇÃO SIMPLIFICADA: Carregar dados do Supabase
+        async function carregarDadosSupabase() {
+            try {
+                // Carregar placas
+                const { data: placasData, error: placasError } = await supabase
+                    .from('placas')
+                    .select('*')
+                    .order('criado_em', { ascending: false });
+                
+                if (placasError) throw placasError;
+                placas = placasData || [];
+                
+                // Carregar lançamentos
+                const { data: lancamentosData, error: lancamentosError } = await supabase
+                    .from('lancamentos')
+                    .select('*')
+                    .order('criado_em', { ascending: false });
+                
+                if (lancamentosError) throw lancamentosError;
+                lancamentos = lancamentosData || [];
+                
+                return true;
+            } catch (error) {
+                console.error('Erro ao carregar dados do Supabase:', error);
+                carregarDadosLocalStorage();
+                return false;
+            }
+        }
+
+        function carregarDadosLocalStorage() {
+            // Carregar placas
+            const placasSalvas = localStorage.getItem('placas');
+            if (placasSalvas) {
+                placas = JSON.parse(placasSalvas);
+            }
+            
+            // Carregar lançamentos
+            const lancamentosSalvos = localStorage.getItem('lancamentos');
+            if (lancamentosSalvos) {
+                lancamentos = JSON.parse(lancamentosSalvos);
+            }
+        }
+
+        async function salvarDadosSupabase() {
+            if (modoOffline) {
+                salvarDadosLocalStorage();
+                return;
+            }
+            salvarDadosLocalStorage();
+        }
+
+        function salvarDadosLocalStorage() {
+            localStorage.setItem('placas', JSON.stringify(placas));
+            localStorage.setItem('lancamentos', JSON.stringify(lancamentos));
+        }
+
+        // FUNÇÃO SIMPLES: Mostrar indicador de atualização
+        async function mostrarIndicadorAtualizacao() {
+            const indicator = document.getElementById('realtime-indicator');
+            indicator.style.display = 'block';
+            
+            setTimeout(() => {
+                indicator.style.display = 'none';
+            }, 3000);
+        }
+
+        // FUNÇÃO SIMPLES: Atualizar toda a interface
+        function atualizarInterfaceCompleta() {
+            atualizarDashboard();
+            atualizarTabelaEstoqueDisponivel();
+            atualizarTabelaEstoqueTriagem();
+            atualizarSelectPlacas();
+            atualizarHistoricoLancamentos();
+        }
+
+        function configurarEventos() {
+            // Eventos de navegação
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const section = this.getAttribute('data-section');
+                    mostrarSecao(section);
+                    
+                    // Atualizar classe ativa
+                    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+                    this.classList.add('active');
+                });
+            });
+            
+            // Eventos de formulários
+            document.getElementById('form-placa').addEventListener('submit', salvarPlaca);
+            document.getElementById('form-movimentacao').addEventListener('submit', registrarMovimentacao);
+            
+            // Eventos de ordenação
+            document.getElementById('ordenar-estoque-disponivel').addEventListener('change', function() {
+                ordenacaoAtualDisponivel = this.value;
+                atualizarTabelaEstoqueDisponivel();
+            });
+            
+            document.getElementById('ordenar-estoque-triagem').addEventListener('change', function() {
+                ordenacaoAtualTriagem = this.value;
+                atualizarTabelaEstoqueTriagem();
+            });
+            
+            // Evento para mostrar/ocultar senha
+            document.getElementById('toggle-password').addEventListener('click', function() {
+                const passwordInput = document.getElementById('login-senha');
+                const icon = this.querySelector('i');
+                
+                if (passwordInput.type === 'password') {
+                    passwordInput.type = 'text';
+                    icon.classList.remove('bi-eye');
+                    icon.classList.add('bi-eye-slash');
+                } else {
+                    passwordInput.type = 'password';
+                    icon.classList.remove('bi-eye-slash');
+                    icon.classList.add('bi-eye');
+                }
+            });
+            
+            // Evento para detectar Caps Lock
+            document.getElementById('login-senha').addEventListener('keyup', function(e) {
+                const capsWarning = document.getElementById('capslock-warning');
+                capsWarning.style.display = e.getModifierState('CapsLock') ? 'block' : 'none';
+            });
+            
+            // Evento para tipo de gráfico
+            document.getElementById('tipo-grafico').addEventListener('change', function() {
+                atualizarGraficoEstoque();
+            });
+            
+            // Evento para mostrar campo de finalidade personalizada
+            document.getElementById('finalidade').addEventListener('change', function() {
+                const outrosContainer = document.getElementById('finalidade-outros-container');
+                const sucataContainer = document.getElementById('motivo-sucata-container');
+                
+                if (this.value === 'outros') {
+                    outrosContainer.style.display = 'block';
+                    sucataContainer.style.display = 'none';
+                    document.getElementById('motivo-sucata').value = '';
+                } else if (this.value === 'sucata') {
+                    outrosContainer.style.display = 'none';
+                    sucataContainer.style.display = 'block';
+                    document.getElementById('finalidade-outros').value = '';
+                } else {
+                    outrosContainer.style.display = 'none';
+                    sucataContainer.style.display = 'none';
+                    document.getElementById('finalidade-outros').value = '';
+                    document.getElementById('motivo-sucata').value = '';
+                }
+            });
+            
+            // Evento para mostrar campo de finalidade personalizada no modal de edição
+            document.getElementById('editar-finalidade').addEventListener('change', function() {
+                const outrosContainer = document.getElementById('editar-finalidade-outros-container');
+                const sucataContainer = document.getElementById('editar-motivo-sucata-container');
+                
+                if (this.value === 'outros') {
+                    outrosContainer.style.display = 'block';
+                    sucataContainer.style.display = 'none';
+                    document.getElementById('editar-motivo-sucata').value = '';
+                } else if (this.value === 'sucata') {
+                    outrosContainer.style.display = 'none';
+                    sucataContainer.style.display = 'block';
+                    document.getElementById('editar-finalidade-outros').value = '';
+                } else {
+                    outrosContainer.style.display = 'none';
+                    sucataContainer.style.display = 'none';
+                    document.getElementById('editar-finalidade-outros').value = '';
+                    document.getElementById('editar-motivo-sucata').value = '';
+                }
+            });
+            
+            // Evento para mostrar/ocultar campo de estoque mínimo
+            document.getElementById('tipo-estoque').addEventListener('change', function() {
+                const estoqueMinimoContainer = document.getElementById('estoque-minimo-container');
+                if (this.value === 'disponivel') {
+                    estoqueMinimoContainer.style.display = 'block';
+                } else {
+                    estoqueMinimoContainer.style.display = 'none';
+                }
+            });
+
+            // Evento para limpar usuários offline quando a página for fechada
+            window.addEventListener('beforeunload', function() {
+                removerUsuarioOnline();
+            });
+        }
+
+        function verificarSenhaSalva() {
+            const senhaSalva = localStorage.getItem('senha-salva');
+            if (senhaSalva === 'true') {
+                const senha = localStorage.getItem('senha');
+                if (senha) {
+                    document.getElementById('login-senha').value = senha;
+                }
+            }
+        }
+
+        async function verificarSenha() {
+            const senha = document.getElementById('login-senha').value;
+            const lembrarSenha = document.getElementById('lembrar-senha').checked;
+            
+            // Mostrar loading
+            document.getElementById('btn-login-text').style.display = 'none';
+            document.getElementById('btn-login-loading').style.display = 'inline-block';
+            
+            try {
+                // SENHA: Lab123@
+                if (senha === "Lab123@") {
+                    // Salvar senha se solicitado
+                    if (lembrarSenha) {
+                        localStorage.setItem('senha-salva', 'true');
+                        localStorage.setItem('senha', senha);
+                    } else {
+                        localStorage.removeItem('senha-salva');
+                        localStorage.removeItem('senha');
+                    }
+                    
+                    // Carregar dados do Supabase
+                    await carregarDadosSupabase();
+                    
+                    // Configurar atualizações em tempo real
+                    await configurarAtualizacaoTempoReal();
+                    
+                    // Configurar controle de usuários online
+                    await configurarControleUsuariosOnline();
+                    
+                    // Fechar modal e mostrar aplicação
+                    const loginModal = bootstrap.Modal.getInstance(document.getElementById('login-modal'));
+                    loginModal.hide();
+                    
+                    document.getElementById('main-navbar').style.display = 'block';
+                    usuarioLogado = 'Usuário Local';
+                    
+                    // Atualizar interface
+                    atualizarInterfaceCompleta();
+                    
+                    // Mostrar alerta de sucesso
+                    mostrarAlerta('Login realizado com sucesso!', 'success');
+                } else {
+                    mostrarAlerta('Senha incorreta. A senha é "Lab123@".', 'danger');
+                }
+            } catch (error) {
+                mostrarAlerta('Erro ao conectar com o banco de dados. Usando modo local.', 'warning');
+            } finally {
+                // Ocultar loading
+                document.getElementById('btn-login-text').style.display = 'inline';
+                document.getElementById('btn-login-loading').style.display = 'none';
+            }
+        }
+
+        async function logout() {
+            usuarioLogado = null;
+            document.getElementById('main-navbar').style.display = 'none';
+            document.getElementById('online-users-indicator').style.display = 'none';
+            
+            // Remover usuário online
+            await removerUsuarioOnline();
+            
+            // Cancelar assinaturas
+            subscriptions.forEach(sub => sub.unsubscribe());
+            subscriptions = [];
+            
+            // Parar heartbeat
+            if (heartbeatInterval) {
+                clearInterval(heartbeatInterval);
+                heartbeatInterval = null;
+            }
+            
+            // Limpar senha salva
+            localStorage.removeItem('senha-salva');
+            localStorage.removeItem('senha');
+            
+            // Mostrar modal de login
+            const loginModal = new bootstrap.Modal(document.getElementById('login-modal'));
+            loginModal.show();
+            
+            document.getElementById('login-senha').value = '';
+        }
+
+        function mostrarSecao(section) {
+            // Ocultar todas as seções
+            document.querySelectorAll('.page-section').forEach(sec => {
+                sec.classList.remove('active-section');
+            });
+            
+            // Mostrar seção selecionada
+            document.getElementById(section).classList.add('active-section');
+            
+            // Atualizar dados específicos da seção
+            if (section === 'dashboard') {
+                atualizarDashboard();
+            } else if (section === 'estoque-disponivel') {
+                atualizarTabelaEstoqueDisponivel();
+            } else if (section === 'estoque-triagem') {
+                atualizarTabelaEstoqueTriagem();
+            } else if (section === 'historico-lancamentos') {
+                atualizarHistoricoLancamentos();
+            }
+        }
+
+        function mostrarAlerta(mensagem, tipo) {
+            const alertDiv = document.getElementById('alert-atualizacao');
+            alertDiv.className = `alert alert-${tipo} alert-dismissible fade show`;
+            document.getElementById('mensagem-atualizacao').textContent = mensagem;
+            alertDiv.style.display = 'block';
+            
+            // Auto-ocultar após 5 segundos
+            setTimeout(() => {
+                alertDiv.style.display = 'none';
+            }, 5000);
+        }
+
+        // Funções para o Dashboard
+        function atualizarDashboard() {
+            // Calcular totais
+            let totalDisponivel = 0;
+            let totalTriagem = 0;
+            let tiposDisponivel = 0;
+            let tiposTriagem = 0;
+            let baixoEstoque = 0;
+            let semEstoque = 0;
+            
+            placas.forEach(placa => {
+                if (placa.tipo_estoque === 'disponivel') {
+                    totalDisponivel += placa.quantidade;
+                    tiposDisponivel++;
+                    
+                    // Verificar se está abaixo do estoque mínimo (se definido)
+                    const estoqueMinimo = placa.estoque_minimo || 0;
+                    if (estoqueMinimo > 0 && placa.quantidade <= estoqueMinimo && placa.quantidade > 0) {
+                        baixoEstoque++;
+                    } else if (placa.quantidade === 0) {
+                        semEstoque++;
+                    }
+                } else {
+                    totalTriagem += placa.quantidade;
+                    tiposTriagem++;
+                }
+            });
+            
+            // Atualizar cards
+            document.getElementById('total-placas-disponivel').textContent = totalDisponivel;
+            document.getElementById('total-placas-triagem').textContent = totalTriagem;
+            document.getElementById('tipos-placas-disponivel').textContent = tiposDisponivel;
+            document.getElementById('tipos-placas-triagem').textContent = tiposTriagem;
+            document.getElementById('baixo-estoque').textContent = baixoEstoque;
+            document.getElementById('sem-estoque').textContent = semEstoque;
+            
+            // Atualizar gráfico
+            atualizarGraficoEstoque();
+            
+            // Atualizar alertas
+            atualizarAlertasEstoque();
+        }
+
+        function atualizarGraficoEstoque() {
+            const ctx = document.getElementById('estoqueChart').getContext('2d');
+            const tipoGrafico = document.getElementById('tipo-grafico').value;
+            
+            // Destruir gráfico anterior se existir
+            if (estoqueChart) {
+                estoqueChart.destroy();
+            }
+            
+            // Preparar dados
+            const labels = [];
+            const dadosDisponivel = [];
+            const dadosTriagem = [];
+            
+            // Ordenar placas por quantidade (maiores primeiro)
+            const placasOrdenadas = [...placas].sort((a, b) => b.quantidade - a.quantidade);
+            
+            // Pegar as 10 principais placas
+            const principaisPlacas = placasOrdenadas.slice(0, 10);
+            
+            principaisPlacas.forEach(placa => {
+                labels.push(placa.codigo);
+                
+                if (placa.tipo_estoque === 'disponivel') {
+                    dadosDisponivel.push(placa.quantidade);
+                    dadosTriagem.push(0);
+                } else {
+                    dadosDisponivel.push(0);
+                    dadosTriagem.push(placa.quantidade);
+                }
+            });
+            
+            // Criar gráfico
+            estoqueChart = new Chart(ctx, {
+                type: tipoGrafico,
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Estoque Disponível',
+                            data: dadosDisponivel,
+                            backgroundColor: 'rgba(0, 255, 136, 0.7)',
+                            borderColor: 'rgba(0, 255, 136, 1)',
+                            borderWidth: 1
+                        },
+                        {
+                            label: 'Estoque de Triagem',
+                            data: dadosTriagem,
+                            backgroundColor: 'rgba(255, 165, 0, 0.7)',
+                            borderColor: 'rgba(255, 165, 0, 1)',
+                            borderWidth: 1
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                color: '#f8f9fa'
+                            }
+                        },
+                        title: {
+                            display: true,
+                            text: 'Top 10 Placas por Quantidade em Estoque',
+                            color: '#f8f9fa'
+                        }
+                    },
+                    scales: tipoGrafico === 'bar' || tipoGrafico === 'line' ? {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                color: '#f8f9fa'
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            }
+                        },
+                        x: {
+                            ticks: {
+                                color: '#f8f9fa'
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            }
+                        }
+                    } : {}
+                }
+            });
+        }
+
+        function atualizarAlertasEstoque() {
+            const alertasDiv = document.getElementById('alertas-estoque');
+            let alertasHTML = '';
+            
+            // Verificar placas com estoque baixo (apenas no estoque disponível)
+            const placasBaixoEstoque = placas.filter(p => 
+                p.tipo_estoque === 'disponivel' && 
+                (p.estoque_minimo || 0) > 0 && 
+                p.quantidade <= (p.estoque_minimo || 0) && 
+                p.quantidade > 0
+            );
+            
+            if (placasBaixoEstoque.length > 0) {
+                alertasHTML += '<div class="alert alert-warning">';
+                alertasHTML += '<h6><i class="bi bi-exclamation-triangle"></i> Placas Abaixo do Estoque Mínimo (Disponível)</h6>';
+                placasBaixoEstoque.forEach(placa => {
+                    alertasHTML += `<div>${placa.codigo} - ${placa.descricao}: ${placa.quantidade} unidades (Mínimo: ${placa.estoque_minimo})</div>`;
+                });
+                alertasHTML += '</div>';
+            }
+            
+            // Verificar placas sem estoque (apenas no estoque disponível)
+            const placasSemEstoque = placas.filter(p => p.tipo_estoque === 'disponivel' && p.quantidade === 0);
+            
+            if (placasSemEstoque.length > 0) {
+                alertasHTML += '<div class="alert alert-danger">';
+                alertasHTML += '<h6><i class="bi bi-x-circle"></i> Placas Sem Estoque (Disponível)</h6>';
+                placasSemEstoque.forEach(placa => {
+                    alertasHTML += `<div>${placa.codigo} - ${placa.descricao}</div>`;
+                });
+                alertasHTML += '</div>';
+            }
+            
+            if (alertasHTML === '') {
+                alertasHTML = '<div class="alert alert-success">Nenhum alerta de estoque no momento.</div>';
+            }
+            
+            alertasDiv.innerHTML = alertasHTML;
+        }
+
+        // Funções para o Estoque Disponível
+        function atualizarTabelaEstoqueDisponivel() {
+            const tbody = document.getElementById('tabela-estoque-disponivel');
+            const placasDisponivel = placas.filter(p => p.tipo_estoque === 'disponivel');
+            
+            if (placasDisponivel.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center">Nenhuma placa cadastrada no estoque disponível</td></tr>';
+                return;
+            }
+            
+            // Ordenar placas
+            let placasOrdenadas = [...placasDisponivel];
+            
+            switch (ordenacaoAtualDisponivel) {
+                case 'codigo-asc':
+                    placasOrdenadas.sort((a, b) => a.codigo.localeCompare(b.codigo));
+                    break;
+                case 'codigo-desc':
+                    placasOrdenadas.sort((a, b) => b.codigo.localeCompare(a.codigo));
+                    break;
+                case 'quantidade-asc':
+                    placasOrdenadas.sort((a, b) => a.quantidade - b.quantidade);
+                    break;
+                case 'quantidade-desc':
+                    placasOrdenadas.sort((a, b) => b.quantidade - a.quantidade);
+                    break;
+                case 'descricao-asc':
+                    placasOrdenadas.sort((a, b) => a.descricao.localeCompare(b.descricao));
+                    break;
+                case 'descricao-desc':
+                    placasOrdenadas.sort((a, b) => b.descricao.localeCompare(a.descricao));
+                    break;
+            }
+            
+            // Gerar HTML da tabela
+            let html = '';
+            placasOrdenadas.forEach(placa => {
+                let statusClass = '';
+                let statusText = '';
+                
+                // Verificar se está abaixo do estoque mínimo (se definido)
+                const estoqueMinimo = placa.estoque_minimo || 0;
+                const abaixoDoMinimo = estoqueMinimo > 0 && placa.quantidade <= estoqueMinimo;
+                
+                if (placa.quantidade === 0) {
+                    statusClass = 'out-of-stock';
+                    statusText = 'Sem Estoque';
+                } else if (abaixoDoMinimo) {
+                    statusClass = 'estoque-minimo-alerta';
+                    statusText = 'Abaixo do Mínimo';
+                } else if (placa.quantidade <= 5) {
+                    statusClass = 'low-stock';
+                    statusText = 'Estoque Baixo';
+                } else {
+                    statusText = 'Normal';
+                }
+                
+                html += `
+                <tr class="estoque-disponivel-row ${statusClass}">
+                    <td>${placa.codigo}</td>
+                    <td>${placa.descricao}</td>
+                    <td>${placa.quantidade}</td>
+                    <td>${placa.localizacao || '-'}</td>
+                    <td>${statusText}</td>
+                    <td class="estoque-minimo-info">
+                        <input type="number" class="form-control form-control-sm estoque-minimo-input" 
+                               value="${estoqueMinimo}" min="0" 
+                               onchange="atualizarEstoqueMinimo('${placa.id}', this.value)">
+                        <span class="estoque-minimo-badge badge">${estoqueMinimo > 0 ? 'Ativo' : 'Não definido'}</span>
+                    </td>
+                    <td class="action-buttons">
+                        <button class="btn btn-sm btn-outline-primary" onclick="editarPlaca('${placa.id}')">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="excluirPlaca('${placa.id}')">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+                `;
+            });
+            
+            tbody.innerHTML = html;
+        }
+
+        // Função para atualizar estoque mínimo diretamente na linha
+        async function atualizarEstoqueMinimo(placaId, valor) {
+            const estoqueMinimo = parseInt(valor) || 0;
+            
+            try {
+                const index = placas.findIndex(p => p.id === placaId);
+                if (index !== -1) {
+                    
+                    if (!modoOffline) {
+                        const { error } = await supabase
+                            .from('placas')
+                            .update({ estoque_minimo: estoqueMinimo })
+                            .eq('id', placaId);
+                        
+                        if (error) throw error;
+                    }
+                    
+                    placas[index].estoque_minimo = estoqueMinimo;
+                    await salvarDadosSupabase();
+                    
+                    // Atualizar dashboard para refletir mudanças nos alertas
+                    atualizarDashboard();
+                    
+                    mostrarAlerta('Estoque mínimo atualizado com sucesso!', 'success');
+                }
+            } catch (error) {
+                console.error('Erro ao atualizar estoque mínimo:', error);
+                mostrarAlerta('Erro ao atualizar estoque mínimo. Verifique a conexão.', 'danger');
+            }
+        }
+
+        // Funções para o Estoque de Triagem
+        function atualizarTabelaEstoqueTriagem() {
+            const tbody = document.getElementById('tabela-estoque-triagem');
+            const placasTriagem = placas.filter(p => p.tipo_estoque === 'triagem');
+            
+            if (placasTriagem.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center">Nenhuma placa cadastrada no estoque de triagem</td></tr>';
+                return;
+            }
+            
+            // Ordenar placas
+            let placasOrdenadas = [...placasTriagem];
+            
+            switch (ordenacaoAtualTriagem) {
+                case 'codigo-asc':
+                    placasOrdenadas.sort((a, b) => a.codigo.localeCompare(b.codigo));
+                    break;
+                case 'codigo-desc':
+                    placasOrdenadas.sort((a, b) => b.codigo.localeCompare(a.codigo));
+                    break;
+                case 'quantidade-asc':
+                    placasOrdenadas.sort((a, b) => a.quantidade - b.quantidade);
+                    break;
+                case 'quantidade-desc':
+                    placasOrdenadas.sort((a, b) => b.quantidade - a.quantidade);
+                    break;
+                case 'descricao-asc':
+                    placasOrdenadas.sort((a, b) => a.descricao.localeCompare(b.descricao));
+                    break;
+                case 'descricao-desc':
+                    placasOrdenadas.sort((a, b) => b.descricao.localeCompare(a.descricao));
+                    break;
+            }
+            
+            // Gerar HTML da tabela
+            let html = '';
+            placasOrdenadas.forEach(placa => {
+                let statusClass = '';
+                let statusText = '';
+                
+                if (placa.quantidade === 0) {
+                    statusClass = 'out-of-stock';
+                    statusText = 'Sem Estoque';
+                } else if (placa.quantidade <= 5) {
+                    statusClass = 'low-stock';
+                    statusText = 'Estoque Baixo';
+                } else {
+                    statusText = 'Normal';
+                }
+                
+                html += `
+                <tr class="estoque-triagem-row ${statusClass}">
+                    <td>${placa.codigo}</td>
+                    <td>${placa.descricao}</td>
+                    <td>${placa.quantidade}</td>
+                    <td>${placa.localizacao || '-'}</td>
+                    <td>${statusText}</td>
+                    <td class="action-buttons">
+                        <button class="btn btn-sm btn-outline-primary" onclick="editarPlaca('${placa.id}')">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="excluirPlaca('${placa.id}')">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+                `;
+            });
+            
+            tbody.innerHTML = html;
+        }
+
+        function atualizarSelectPlacas() {
+            const select = document.getElementById('placa-select');
+            let html = '<option value="">Selecione uma placa</option>';
+            
+            placas.forEach(placa => {
+                const tipoEstoqueTexto = placa.tipo_estoque === 'disponivel' ? 'Estoque Disponível' : 'Estoque de Triagem';
+                const classeCSS = placa.tipo_estoque === 'disponivel' ? 'option-estoque-disponivel' : 'option-estoque-triagem';
+                
+                html += `<option value="${placa.id}" class="${classeCSS}">${placa.codigo} - ${placa.descricao} (${placa.quantidade} em ${tipoEstoqueTexto})</option>`;
+            });
+            
+            select.innerHTML = html;
+        }
+
+        // Funções para Cadastro de Placas
+        function abrirCadastroPlaca(tipoEstoque) {
+            document.getElementById('titulo-cadastro-placa').textContent = 'Cadastrar Nova Placa';
+            document.getElementById('placa-id').value = '';
+            document.getElementById('codigo').value = '';
+            document.getElementById('descricao').value = '';
+            document.getElementById('quantidade').value = '';
+            document.getElementById('localizacao').value = '';
+            document.getElementById('tipo-estoque').value = tipoEstoque || 'disponivel';
+            document.getElementById('observacoes').value = '';
+            document.getElementById('estoque-minimo').value = '0';
+            
+            // Mostrar/ocultar campo de estoque mínimo conforme o tipo de estoque
+            const estoqueMinimoContainer = document.getElementById('estoque-minimo-container');
+            if (tipoEstoque === 'disponivel') {
+                estoqueMinimoContainer.style.display = 'block';
+            } else {
+                estoqueMinimoContainer.style.display = 'none';
+            }
+            
+            placaEditando = null;
+            mostrarSecao('cadastro-placa');
+        }
+
+        async function salvarPlaca(e) {
+            e.preventDefault();
+            
+            // Mostrar loading
+            document.getElementById('btn-placa-text').style.display = 'none';
+            document.getElementById('btn-placa-loading').style.display = 'inline-block';
+            
+            const id = document.getElementById('placa-id').value;
+            const codigo = document.getElementById('codigo').value;
+            const descricao = document.getElementById('descricao').value;
+            const quantidade = parseInt(document.getElementById('quantidade').value);
+            const localizacao = document.getElementById('localizacao').value;
+            const tipoEstoque = document.getElementById('tipo-estoque').value;
+            const observacoes = document.getElementById('observacoes').value;
+            const estoqueMinimo = tipoEstoque === 'disponivel' ? parseInt(document.getElementById('estoque-minimo').value) || 0 : 0;
+            
+            try {
+                // Verificar se o código já existe no MESMO tipo de estoque
+                const codigoExistente = placas.find(p => 
+                    p.codigo === codigo && 
+                    p.tipo_estoque === tipoEstoque && 
+                    p.id !== id
+                );
+                
+                if (codigoExistente) {
+                    mostrarAlerta('Já existe uma placa com este código no mesmo tipo de estoque!', 'danger');
+                    
+                    // Ocultar loading
+                    document.getElementById('btn-placa-text').style.display = 'inline';
+                    document.getElementById('btn-placa-loading').style.display = 'none';
+                    return;
+                }
+                
+                if (id) {
+                    // Editar placa existente
+                    if (modoOffline) {
+                        const index = placas.findIndex(p => p.id === id);
+                        if (index !== -1) {
+                            placas[index] = {
+                                ...placas[index],
+                                codigo,
+                                descricao,
+                                quantidade,
+                                localizacao,
+                                tipo_estoque: tipoEstoque,
+                                observacoes,
+                                estoque_minimo: estoqueMinimo,
+                                atualizado_em: new Date().toISOString()
+                            };
+                        }
+                    } else {
+                        const { data, error } = await supabase
+                            .from('placas')
+                            .update({
+                                codigo,
+                                descricao,
+                                quantidade,
+                                localizacao,
+                                tipo_estoque: tipoEstoque,
+                                observacoes,
+                                estoque_minimo: estoqueMinimo,
+                                atualizado_em: new Date().toISOString()
+                            })
+                            .eq('id', id)
+                            .select();
+                        
+                        if (error) throw error;
+                        
+                        // Atualizar dados locais
+                        const index = placas.findIndex(p => p.id === id);
+                        if (index !== -1 && data && data[0]) {
+                            placas[index] = data[0];
+                        }
+                    }
+                } else {
+                    // Adicionar nova placa
+                    const novaPlaca = {
+                        codigo,
+                        descricao,
+                        quantidade,
+                        localizacao,
+                        tipo_estoque: tipoEstoque,
+                        observacoes,
+                        estoque_minimo: estoqueMinimo,
+                        criado_em: new Date().toISOString(),
+                        atualizado_em: new Date().toISOString()
+                    };
+                    
+                    if (modoOffline) {
+                        novaPlaca.id = gerarId();
+                        placas.push(novaPlaca);
+                    } else {
+                        const { data, error } = await supabase
+                            .from('placas')
+                            .insert([novaPlaca])
+                            .select();
+                        
+                        if (error) throw error;
+                        
+                        if (data && data[0]) {
+                            placas.unshift(data[0]);
+                        }
+                    }
+                }
+                
+                // Salvar dados
+                await salvarDadosSupabase();
+                
+                // Atualizar interface
+                atualizarDashboard();
+                atualizarTabelaEstoqueDisponivel();
+                atualizarTabelaEstoqueTriagem();
+                atualizarSelectPlacas();
+                
+                // Mostrar mensagem de sucesso
+                mostrarAlerta(`Placa ${id ? 'atualizada' : 'cadastrada'} com sucesso!`, 'success');
+                
+                // Redirecionar para o estoque correspondente
+                if (tipoEstoque === 'disponivel') {
+                    mostrarSecao('estoque-disponivel');
+                } else {
+                    mostrarSecao('estoque-triagem');
+                }
+                
+            } catch (error) {
+                console.error('Erro ao salvar placa:', error);
+                mostrarAlerta('Erro ao salvar placa. Verifique a conexão.', 'danger');
+            } finally {
+                // Ocultar loading
+                document.getElementById('btn-placa-text').style.display = 'inline';
+                document.getElementById('btn-placa-loading').style.display = 'none';
+            }
+        }
+
+        function editarPlaca(id) {
+            const placa = placas.find(p => p.id === id);
+            if (!placa) return;
+            
+            document.getElementById('titulo-cadastro-placa').textContent = 'Editar Placa';
+            document.getElementById('placa-id').value = placa.id;
+            document.getElementById('codigo').value = placa.codigo;
+            document.getElementById('descricao').value = placa.descricao;
+            document.getElementById('quantidade').value = placa.quantidade;
+            document.getElementById('localizacao').value = placa.localizacao || '';
+            document.getElementById('tipo-estoque').value = placa.tipo_estoque;
+            document.getElementById('observacoes').value = placa.observacoes || '';
+            document.getElementById('estoque-minimo').value = placa.estoque_minimo || 0;
+            
+            // Mostrar/ocultar campo de estoque mínimo conforme o tipo de estoque
+            const estoqueMinimoContainer = document.getElementById('estoque-minimo-container');
+            if (placa.tipo_estoque === 'disponivel') {
+                estoqueMinimoContainer.style.display = 'block';
+            } else {
+                estoqueMinimoContainer.style.display = 'none';
+            }
+            
+            placaEditando = placa;
+            mostrarSecao('cadastro-placa');
+        }
+
+        async function excluirPlaca(id) {
+            if (!confirm('Tem certeza que deseja excluir esta placa? Esta ação não pode ser desfeita.')) {
+                return;
+            }
+            
+            try {
+                const index = placas.findIndex(p => p.id === id);
+                if (index !== -1) {
+                    const tipoEstoque = placas[index].tipo_estoque;
+                    
+                    if (!modoOffline) {
+                        const { error } = await supabase
+                            .from('placas')
+                            .delete()
+                            .eq('id', id);
+                        
+                        if (error) throw error;
+                    }
+                    
+                    placas.splice(index, 1);
+                    
+                    // Salvar dados
+                    await salvarDadosSupabase();
+                    
+                    // Atualizar interface
+                    atualizarDashboard();
+                    atualizarTabelaEstoqueDisponivel();
+                    atualizarTabelaEstoqueTriagem();
+                    atualizarSelectPlacas();
+                    atualizarHistoricoLancamentos();
+                    
+                    // Redirecionar para o estoque correspondente
+                    if (tipoEstoque === 'disponivel') {
+                        mostrarSecao('estoque-disponivel');
+                    } else {
+                        mostrarSecao('estoque-triagem');
+                    }
+                    
+                    mostrarAlerta('Placa excluída com sucesso!', 'success');
+                }
+            } catch (error) {
+                console.error('Erro ao excluir placa:', error);
+                mostrarAlerta('Erro ao excluir placa. Verifique a conexão.', 'danger');
+            }
+        }
+
+        function cancelarCadastroPlaca() {
+            // Verificar se estamos editando uma placa para redirecionar para o estoque correto
+            if (placaEditando) {
+                if (placaEditando.tipo_estoque === 'disponivel') {
+                    mostrarSecao('estoque-disponivel');
+                } else {
+                    mostrarSecao('estoque-triagem');
+                }
+            } else {
+                mostrarSecao('estoque-disponivel');
+            }
+        }
+
+        // Funções para Movimentação de Estoque
+        async function registrarMovimentacao(e) {
+            e.preventDefault();
+            
+            // Mostrar loading
+            document.getElementById('btn-movimentacao-text').style.display = 'none';
+            document.getElementById('btn-movimentacao-loading').style.display = 'inline-block';
+            
+            const placaId = document.getElementById('placa-select').value;
+            const tipo = document.getElementById('tipo-movimentacao').value;
+            const quantidade = parseInt(document.getElementById('quantidade-mov').value);
+            const responsavel = document.getElementById('responsavel').value;
+            const data = document.getElementById('data-movimentacao').value || new Date().toISOString().split('T')[0];
+            const finalidade = document.getElementById('finalidade').value;
+            const finalidadeOutros = document.getElementById('finalidade-outros').value;
+            const motivoSucata = document.getElementById('motivo-sucata').value;
+            
+            // Determinar a finalidade final
+            let finalidadeFinal = finalidade;
+            if (finalidade === 'outros' && finalidadeOutros.trim() !== '') {
+                finalidadeFinal = finalidadeOutros.trim();
+            } else if (finalidade === 'sucata' && motivoSucata.trim() !== '') {
+                finalidadeFinal = `Sucata: ${motivoSucata.trim()}`;
+            }
+            
+            try {
+                // Encontrar a placa
+                const placaIndex = placas.findIndex(p => p.id === placaId);
+                if (placaIndex === -1) {
+                    mostrarAlerta('Placa não encontrada!', 'danger');
+                    
+                    // Ocultar loading
+                    document.getElementById('btn-movimentacao-text').style.display = 'inline';
+                    document.getElementById('btn-movimentacao-loading').style.display = 'none';
+                    return;
+                }
+                
+                const placa = placas[placaIndex];
+                
+                // Verificar se há estoque suficiente para saída
+                if (tipo === 'saida' && placa.quantidade < quantidade) {
+                    mostrarAlerta('Quantidade insuficiente em estoque!', 'danger');
+                    
+                    // Ocultar loading
+                    document.getElementById('btn-movimentacao-text').style.display = 'inline';
+                    document.getElementById('btn-movimentacao-loading').style.display = 'none';
+                    return;
+                }
+                
+                // Atualizar quantidade da placa
+                const novaQuantidade = tipo === 'entrada' 
+                    ? placa.quantidade + quantidade 
+                    : placa.quantidade - quantidade;
+                
+                if (modoOffline) {
+                    placas[placaIndex].quantidade = novaQuantidade;
+                    placas[placaIndex].atualizado_em = new Date().toISOString();
+                } else {
+                    const { error } = await supabase
+                        .from('placas')
+                        .update({
+                            quantidade: novaQuantidade,
+                            atualizado_em: new Date().toISOString()
+                        })
+                        .eq('id', placaId);
+                    
+                    if (error) throw error;
+                    
+                    placas[placaIndex].quantidade = novaQuantidade;
+                    placas[placaIndex].atualizado_em = new Date().toISOString();
+                }
+                
+                // Registrar lançamento
+                const lancamento = {
+                    placa_id: placaId,
+                    placa_codigo: placa.codigo,
+                    placa_descricao: placa.descricao,
+                    tipo: tipo,
+                    quantidade: quantidade,
+                    responsavel: responsavel,
+                    data: data,
+                    localizacao: placa.localizacao,
+                    estoque: placa.tipo_estoque,
+                    finalidade: finalidadeFinal,
+                    verificado: false,
+                    criado_em: new Date().toISOString()
+                };
+                
+                if (modoOffline) {
+                    lancamento.id = gerarId();
+                    lancamentos.unshift(lancamento);
+                } else {
+                    const { data: lancamentoData, error } = await supabase
+                        .from('lancamentos')
+                        .insert([lancamento])
+                        .select();
+                    
+                    if (error) throw error;
+                    
+                    if (lancamentoData && lancamentoData[0]) {
+                        lancamentos.unshift(lancamentoData[0]);
+                    }
+                }
+                
+                // Salvar dados
+                await salvarDadosSupabase();
+                
+                // Atualizar interface
+                atualizarDashboard();
+                atualizarTabelaEstoqueDisponivel();
+                atualizarTabelaEstoqueTriagem();
+                atualizarSelectPlacas();
+                atualizarHistoricoLancamentos();
+                
+                // Limpar formulário
+                document.getElementById('form-movimentacao').reset();
+                document.getElementById('data-movimentacao').value = '';
+                document.getElementById('finalidade-outros-container').style.display = 'none';
+                document.getElementById('motivo-sucata-container').style.display = 'none';
+                
+                // Mostrar mensagem de sucesso
+                mostrarAlerta(`Movimentação de ${tipo === 'entrada' ? 'entrada' : 'saída'} registrada com sucesso!`, 'success');
+                
+            } catch (error) {
+                console.error('Erro ao registrar movimentação:', error);
+                mostrarAlerta('Erro ao registrar movimentação. Verifique a conexão.', 'danger');
+            } finally {
+                // Ocultar loading
+                document.getElementById('btn-movimentacao-text').style.display = 'inline';
+                document.getElementById('btn-movimentacao-loading').style.display = 'none';
+            }
+        }
+
+        function cancelarMovimentacao() {
+            document.getElementById('form-movimentacao').reset();
+            document.getElementById('data-movimentacao').value = '';
+            document.getElementById('finalidade-outros-container').style.display = 'none';
+            document.getElementById('motivo-sucata-container').style.display = 'none';
+        }
+
+        // Funções para Histórico de Lançamentos
+        function atualizarHistoricoLancamentos() {
+            const tbody = document.getElementById('tabela-historico-completo');
+            const totalRegistros = document.getElementById('total-registros-historico');
+            
+            if (lancamentos.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center">Nenhum lançamento registrado</td></tr>';
+                totalRegistros.textContent = '0 registros';
+                return;
+            }
+            
+            // Gerar HTML da tabela
+            let html = '';
+            lancamentos.forEach(lancamento => {
+                const badgeTipo = lancamento.tipo === 'entrada' ? 
+                    '<span class="badge entrada-badge">Entrada</span>' : 
+                    '<span class="badge saida-badge">Saída</span>';
+                
+                const badgeEstoque = lancamento.estoque === 'disponivel' ? 
+                    '<span class="badge badge-estoque-disponivel">Estoque Disponível</span>' : 
+                    '<span class="badge badge-estoque-triagem">Estoque de Triagem</span>';
+                
+                // Visualização para linhas verificadas e sucata
+                const isSucata = lancamento.finalidade.startsWith('Sucata:');
+                const classeVerificado = lancamento.verificado ? 'verificado-row' : '';
+                const classeSucata = isSucata ? 'sucata-row' : '';
+                
+                let classeTipoVerificado = '';
+                if (lancamento.verificado) {
+                    if (lancamento.tipo === 'entrada') {
+                        classeTipoVerificado = 'entrada-verificada';
+                    } else if (lancamento.tipo === 'saida' && isSucata) {
+                        classeTipoVerificado = 'sucata-verificada';
+                    } else if (lancamento.tipo === 'saida') {
+                        classeTipoVerificado = 'saida-verificada';
+                    }
+                }
+                
+                // Destacar a palavra "sucata" na finalidade
+                let finalidadeHTML = formatarFinalidade(lancamento.finalidade);
+                if (isSucata) {
+                    finalidadeHTML = finalidadeHTML.replace('Sucata:', '<span class="finalidade-sucata">SUCATA</span>:');
+                } else if (lancamento.finalidade === 'sucata') {
+                    finalidadeHTML = '<span class="finalidade-sucata">SUCATA</span>';
+                }
+                
+                html += `
+                <tr class="${classeVerificado} ${classeSucata} ${classeTipoVerificado}">
+                    <td>
+                        <input type="checkbox" class="form-check-input check-verificado" ${lancamento.verificado ? 'checked' : ''} 
+                               onchange="marcarVerificado('${lancamento.id}', this.checked)">
+                    </td>
+                    <td>${formatarData(lancamento.data)}</td>
+                    <td>${badgeTipo}</td>
+                    <td>${lancamento.placa_codigo} - ${lancamento.placa_descricao}</td>
+                    <td>${lancamento.quantidade}</td>
+                    <td>${lancamento.localizacao || '-'}</td>
+                    <td>${badgeEstoque}</td>
+                    <td>${lancamento.responsavel}</td>
+                    <td>${finalidadeHTML}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" onclick="editarLancamento('${lancamento.id}')">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="excluirLancamento('${lancamento.id}')">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+                `;
+            });
+            
+            tbody.innerHTML = html;
+            totalRegistros.textContent = `${lancamentos.length} registro${lancamentos.length !== 1 ? 's' : ''}`;
+        }
+
+        async function marcarVerificado(id, verificado) {
+            try {
+                const index = lancamentos.findIndex(l => l.id === id);
+                if (index !== -1) {
+                    
+                    if (!modoOffline) {
+                        const { error } = await supabase
+                            .from('lancamentos')
+                            .update({ verificado: verificado })
+                            .eq('id', id);
+                        
+                        if (error) throw error;
+                    }
+                    
+                    lancamentos[index].verificado = verificado;
+                    await salvarDadosSupabase();
+                    atualizarHistoricoLancamentos();
+                    
+                    if (verificado) {
+                        mostrarAlerta('Lançamento marcado como verificado!', 'success');
+                    }
+                }
+            } catch (error) {
+                console.error('Erro ao marcar verificado:', error);
+                mostrarAlerta('Erro ao atualizar verificação. Verifique a conexão.', 'danger');
+            }
+        }
+
+        function editarLancamento(id) {
+            const lancamento = lancamentos.find(l => l.id === id);
+            if (!lancamento) return;
+            
+            document.getElementById('editar-lancamento-id').value = lancamento.id;
+            document.getElementById('editar-quantidade').value = lancamento.quantidade;
+            document.getElementById('editar-responsavel').value = lancamento.responsavel;
+            document.getElementById('editar-data').value = lancamento.data;
+            
+            // Verificar se a finalidade é sucata, outros ou uma das opções padrão
+            const isSucata = lancamento.finalidade.startsWith('Sucata:');
+            const finalidadesPadrao = [
+                'rancho_producao', 'master', 'retrabalho_adequacao', 
+                'adequacao', 'devolucao_estoque', 'sucata', 'outros'
+            ];
+            
+            if (isSucata) {
+                // É uma sucata com motivo
+                document.getElementById('editar-finalidade').value = 'sucata';
+                document.getElementById('editar-motivo-sucata-container').style.display = 'block';
+                document.getElementById('editar-motivo-sucata').value = lancamento.finalidade.replace('Sucata: ', '');
+                document.getElementById('editar-finalidade-outros-container').style.display = 'none';
+            } else if (finalidadesPadrao.includes(lancamento.finalidade)) {
+                // É uma das opções padrão
+                document.getElementById('editar-finalidade').value = lancamento.finalidade;
+                if (lancamento.finalidade === 'outros') {
+                    document.getElementById('editar-finalidade-outros-container').style.display = 'block';
+                    document.getElementById('editar-motivo-sucata-container').style.display = 'none';
+                } else if (lancamento.finalidade === 'sucata') {
+                    document.getElementById('editar-motivo-sucata-container').style.display = 'block';
+                    document.getElementById('editar-finalidade-outros-container').style.display = 'none';
+                } else {
+                    document.getElementById('editar-finalidade-outros-container').style.display = 'none';
+                    document.getElementById('editar-motivo-sucata-container').style.display = 'none';
+                }
+            } else {
+                // É uma finalidade personalizada (outros)
+                document.getElementById('editar-finalidade').value = 'outros';
+                document.getElementById('editar-finalidade-outros-container').style.display = 'block';
+                document.getElementById('editar-finalidade-outros').value = lancamento.finalidade;
+                document.getElementById('editar-motivo-sucata-container').style.display = 'none';
+            }
+            
+            const modal = new bootstrap.Modal(document.getElementById('modalEditarLancamento'));
+            modal.show();
+        }
+
+        async function salvarEdicaoLancamento() {
+            const id = document.getElementById('editar-lancamento-id').value;
+            const quantidade = parseInt(document.getElementById('editar-quantidade').value);
+            const responsavel = document.getElementById('editar-responsavel').value;
+            const finalidade = document.getElementById('editar-finalidade').value;
+            const finalidadeOutros = document.getElementById('editar-finalidade-outros').value;
+            const motivoSucata = document.getElementById('editar-motivo-sucata').value;
+            const data = document.getElementById('editar-data').value;
+            
+            // Determinar a finalidade final
+            let finalidadeFinal = finalidade;
+            if (finalidade === 'outros' && finalidadeOutros.trim() !== '') {
+                finalidadeFinal = finalidadeOutros.trim();
+            } else if (finalidade === 'sucata' && motivoSucata.trim() !== '') {
+                finalidadeFinal = `Sucata: ${motivoSucata.trim()}`;
+            }
+            
+            // Mostrar loading
+            document.getElementById('btn-salvar-text').style.display = 'none';
+            document.getElementById('btn-salvar-loading').style.display = 'inline-block';
+            
+            try {
+                const index = lancamentos.findIndex(l => l.id === id);
+                if (index !== -1) {
+                    const lancamentoOriginal = lancamentos[index];
+                    
+                    // Verificar se a quantidade foi alterada
+                    if (lancamentoOriginal.quantidade !== quantidade) {
+                        // Encontrar a placa
+                        const placaIndex = placas.findIndex(p => p.id === lancamentoOriginal.placa_id);
+                        if (placaIndex !== -1) {
+                            // Reverter a movimentação original
+                            if (lancamentoOriginal.tipo === 'entrada') {
+                                placas[placaIndex].quantidade -= lancamentoOriginal.quantidade;
+                            } else {
+                                placas[placaIndex].quantidade += lancamentoOriginal.quantidade;
+                            }
+                            
+                            // Aplicar a nova movimentação
+                            if (lancamentoOriginal.tipo === 'entrada') {
+                                placas[placaIndex].quantidade += quantidade;
+                            } else {
+                                placas[placaIndex].quantidade -= quantidade;
+                            }
+                            
+                            // Atualizar no Supabase se online
+                            if (!modoOffline) {
+                                const { error } = await supabase
+                                    .from('placas')
+                                    .update({
+                                        quantidade: placas[placaIndex].quantidade,
+                                        atualizado_em: new Date().toISOString()
+                                    })
+                                    .eq('id', lancamentoOriginal.placa_id);
+                                
+                                if (error) throw error;
+                            }
+                            
+                            placas[placaIndex].atualizado_em = new Date().toISOString();
+                        }
+                    }
+                    
+                    // Atualizar o lançamento
+                    const dadosAtualizacao = {
+                        quantidade,
+                        responsavel,
+                        finalidade: finalidadeFinal,
+                        data
+                    };
+                    
+                    if (!modoOffline) {
+                        const { error } = await supabase
+                            .from('lancamentos')
+                            .update(dadosAtualizacao)
+                            .eq('id', id);
+                        
+                        if (error) throw error;
+                    }
+                    
+                    lancamentos[index] = {
+                        ...lancamentos[index],
+                        ...dadosAtualizacao
+                    };
+                    
+                    // Salvar dados
+                    await salvarDadosSupabase();
+                    
+                    // Atualizar interface
+                    atualizarDashboard();
+                    atualizarTabelaEstoqueDisponivel();
+                    atualizarTabelaEstoqueTriagem();
+                    atualizarSelectPlacas();
+                    atualizarHistoricoLancamentos();
+                    
+                    // Fechar modal
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('modalEditarLancamento'));
+                    modal.hide();
+                    
+                    // Mostrar mensagem de sucesso
+                    mostrarAlerta('Lançamento atualizado com sucesso!', 'success');
+                }
+            } catch (error) {
+                console.error('Erro ao atualizar lançamento:', error);
+                mostrarAlerta('Erro ao atualizar lançamento. Verifique a conexão.', 'danger');
+            } finally {
+                // Ocultar loading
+                document.getElementById('btn-salvar-text').style.display = 'inline';
+                document.getElementById('btn-salvar-loading').style.display = 'none';
+            }
+        }
+
+        async function excluirLancamento(id) {
+            if (!confirm('Tem certeza que deseja excluir este lançamento? Esta ação não pode ser desfeita.')) {
+                return;
+            }
+            
+            try {
+                const index = lancamentos.findIndex(l => l.id === id);
+                if (index !== -1) {
+                    const lancamento = lancamentos[index];
+                    
+                    // Reverter a movimentação no estoque
+                    const placaIndex = placas.findIndex(p => p.id === lancamento.placa_id);
+                    if (placaIndex !== -1) {
+                        const novaQuantidade = lancamento.tipo === 'entrada' 
+                            ? placas[placaIndex].quantidade - lancamento.quantidade 
+                            : placas[placaIndex].quantidade + lancamento.quantidade;
+                        
+                        if (!modoOffline) {
+                            const { error } = await supabase
+                                .from('placas')
+                                .update({
+                                    quantidade: novaQuantidade,
+                                    atualizado_em: new Date().toISOString()
+                                })
+                                .eq('id', lancamento.placa_id);
+                            
+                            if (error) throw error;
+                        }
+                        
+                        placas[placaIndex].quantidade = novaQuantidade;
+                        placas[placaIndex].atualizado_em = new Date().toISOString();
+                    }
+                    
+                    // Remover o lançamento
+                    if (!modoOffline) {
+                        const { error } = await supabase
+                            .from('lancamentos')
+                            .delete()
+                            .eq('id', id);
+                        
+                        if (error) throw error;
+                    }
+                    
+                    lancamentos.splice(index, 1);
+                    
+                    // Salvar dados
+                    await salvarDadosSupabase();
+                    
+                    // Atualizar interface
+                    atualizarDashboard();
+                    atualizarTabelaEstoqueDisponivel();
+                    atualizarTabelaEstoqueTriagem();
+                    atualizarSelectPlacas();
+                    atualizarHistoricoLancamentos();
+                    
+                    mostrarAlerta('Lançamento excluído com sucesso!', 'success');
+                }
+            } catch (error) {
+                console.error('Erro ao excluir lançamento:', error);
+                mostrarAlerta('Erro ao excluir lançamento. Verifique a conexão.', 'danger');
+            }
+        }
+
+        // Funções auxiliares
+        function gerarId() {
+            return 'id_' + Math.random().toString(36).substr(2, 9);
+        }
+
+        function gerarUserId() {
+            let userId = localStorage.getItem('user_id');
+            if (!userId) {
+                userId = 'user_' + Math.random().toString(36).substr(2, 9);
+                localStorage.setItem('user_id', userId);
+            }
+            return userId;
+        }
+
+        function formatarData(data) {
+            const date = new Date(data + 'T00:00:00');
+            return date.toLocaleDateString('pt-BR');
+        }
+
+        function formatarFinalidade(finalidade) {
+            const finalidades = {
+                'rancho_producao': 'Rancho de Produção',
+                'master': 'Master',
+                'retrabalho_adequacao': 'Retrabalho de adequação',
+                'adequacao': 'Adequação',
+                'devolucao_estoque': 'Devolução ao Estoque',
+                'sucata': 'Sucata',
+                'outros': 'Outros'
+            };
+            
+            return finalidades[finalidade] || finalidade;
+        }
+
+        function irParaEstoque(tipo) {
+            if (tipo === 'disponivel') {
+                mostrarSecao('estoque-disponivel');
+            } else if (tipo === 'triagem') {
+                mostrarSecao('estoque-triagem');
+            }
+        }
+
+        function exportarParaExcel(tipoEstoque) {
+            let placasFiltradas = [];
+            let nomeArquivo = '';
+            
+            if (tipoEstoque === 'disponivel') {
+                placasFiltradas = placas.filter(p => p.tipo_estoque === 'disponivel');
+                nomeArquivo = 'estoque_disponivel_placas_eletronicas.xlsx';
+            } else if (tipoEstoque === 'triagem') {
+                placasFiltradas = placas.filter(p => p.tipo_estoque === 'triagem');
+                nomeArquivo = 'estoque_triagem_placas_eletronicas.xlsx';
+            } else {
+                placasFiltradas = placas;
+                nomeArquivo = 'estoque_completo_placas_eletronicas.xlsx';
+            }
+            
+            if (placasFiltradas.length === 0) {
+                mostrarAlerta('Não há dados para exportar!', 'warning');
+                return;
+            }
+            
+            // Preparar dados para exportação
+            const dados = placasFiltradas.map(placa => {
+                return {
+                    'Código': placa.codigo,
+                    'Descrição': placa.descricao,
+                    'Quantidade': placa.quantidade,
+                    'Estoque Mínimo': placa.estoque_minimo || 0,
+                    'Tipo de Estoque': placa.tipo_estoque === 'disponivel' ? 'Estoque Disponível' : 'Estoque de Triagem',
+                    'Localização': placa.localizacao || '',
+                    'Observações': placa.observacoes || '',
+                    'Status': placa.quantidade === 0 ? 'Sem Estoque' : 
+                             ((placa.estoque_minimo || 0) > 0 && placa.quantidade <= (placa.estoque_minimo || 0) ? 'Abaixo do Mínimo' : 
+                             (placa.quantidade <= 5 ? 'Estoque Baixo' : 'Normal'))
+                };
+            });
+            
+            // Criar planilha
+            const ws = XLSX.utils.json_to_sheet(dados);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Estoque de Placas');
+            
+            // Gerar arquivo e fazer download
+            XLSX.writeFile(wb, nomeArquivo);
+            
+            mostrarAlerta('Planilha exportada com sucesso!', 'success');
+        }
+
+        // Nova função para exportar histórico de lançamentos
+        function exportarHistoricoParaExcel() {
+            if (lancamentos.length === 0) {
+                mostrarAlerta('Não há dados de histórico para exportar!', 'warning');
+                return;
+            }
+            
+            // Preparar dados para exportação
+            const dados = lancamentos.map(lancamento => {
+                return {
+                    'Data': formatarData(lancamento.data),
+                    'Tipo': lancamento.tipo === 'entrada' ? 'Entrada' : 'Saída',
+                    'Código da Placa': lancamento.placa_codigo,
+                    'Descrição da Placa': lancamento.placa_descricao,
+                    'Quantidade': lancamento.quantidade,
+                    'Localização': lancamento.localizacao || '',
+                    'Tipo de Estoque': lancamento.estoque === 'disponivel' ? 'Estoque Disponível' : 'Estoque de Triagem',
+                    'Responsável': lancamento.responsavel,
+                    'Finalidade': formatarFinalidade(lancamento.finalidade),
+                    'Verificado': lancamento.verificado ? 'Sim' : 'Não',
+                    'Data de Criação': new Date(lancamento.criado_em).toLocaleDateString('pt-BR')
+                };
+            });
+            
+            // Criar planilha
+            const ws = XLSX.utils.json_to_sheet(dados);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Histórico de Lançamentos');
+            
+            // Gerar arquivo e fazer download
+            XLSX.writeFile(wb, 'historico_lancamentos_placas_eletronicas.xlsx');
+            
+            mostrarAlerta('Histórico de lançamentos exportado com sucesso!', 'success');
+        }
+    </script>
+</body>
+</html>
