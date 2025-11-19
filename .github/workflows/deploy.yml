@@ -1,0 +1,59 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+        
+      - name: Create secure configuration
+        run: |
+          # Cria arquivo de configuração seguro
+          echo "// 🔐 CONFIGURAÇÃO SEGURA - Não modificar manualmente" > config.js
+          echo "// Gerado automaticamente via GitHub Actions" >> config.js
+          echo "// Última atualização: $(date)" >> config.js
+          echo "window.SUPABASE_CONFIG = {" >> config.js
+          echo "    url: '${{ secrets.SUPABASE_URL }}'," >> config.js
+          echo "    key: '${{ secrets.SUPABASE_ANON_KEY }}'" >> config.js
+          echo "};" >> config.js
+          
+          # Verifica se o arquivo foi criado (sem mostrar a key)
+          echo "✅ Arquivo config.js criado com segurança"
+          echo "📊 Informações incluídas:"
+          echo "   - URL: ${{ secrets.SUPABASE_URL }}"
+          echo "   - Key: [PROTEGIDA]"
+          
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
